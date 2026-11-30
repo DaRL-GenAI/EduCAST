@@ -67,7 +67,7 @@ def publish_gui_home() -> None:
         '<div class="paper-header">'
         '<h1 class="paper-title"><span class="paper-name">EduCAST</span>A Multi-Agent System for Personalized Educational Video Generation with Closed-Loop Review</h1>'
         '<p class="paper-authors"><span>Qingyue Chen<sup>*</sup>,</span> '
-        '<span>Aarshdeeep Singh Nandra<sup>*</sup>,</span> '
+        '<span>Aarshdeep Singh Nandra<sup>*</sup>,</span> '
         '<span>Huaiyuan Yao<sup>*</sup>,</span> <span>Varun Shourie,</span> '
         '<span>Rayan Kazi,</span> <span>Hua Wei</span></p>'
         '<p class="paper-affiliation">Arizona State University</p>'
