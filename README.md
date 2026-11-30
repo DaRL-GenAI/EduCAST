@@ -200,7 +200,7 @@ EduCAST builds on [Manim Community](https://www.manim.community/), [Remotion](ht
 ```bibtex
 @inproceedings{chen2027educast,
   title     = {EduCAST: A Multi-Agent System for Personalized Educational Video Generation with Closed-Loop Review},
-  author    = {Chen, Qingyue and Nandra, Aarshdeeep Singh and Yao, Huaiyuan and Shourie, Varun and Kazi, Rayan and Wei, Hua},
+  author    = {Chen, Qingyue and Nandra, Aarshdeep Singh and Yao, Huaiyuan and Shourie, Varun and Kazi, Rayan and Wei, Hua},
   booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence (Demonstration Track)},
   year      = {2027}
 }
