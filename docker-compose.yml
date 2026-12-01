@@ -1,0 +1,34 @@
+# docker compose up            -> public composer at http://localhost:8091
+# docker compose --profile studio up studio   -> local Studio at http://localhost:8080
+# docker compose run --rm educast python -m educast --sample   -> one-off pipeline run
+#
+# Generated lessons land in ./runs on the host.
+
+x-educast: &educast
+  build:
+    context: .
+    args:
+      UID: ${HOST_UID:-1000}
+      GID: ${HOST_GID:-1000}
+  image: educast:latest
+  env_file:
+    - path: .env
+      required: false
+  volumes:
+    - ./runs:/app/runs
+    - ./request.json:/app/request.json:ro   # edit on the host, no rebuild
+  shm_size: "1gb"   # Chromium needs more than Docker's 64 MB default
+  init: true
+
+services:
+  educast:
+    <<: *educast
+    ports:
+      - "127.0.0.1:8091:8091"
+
+  studio:
+    <<: *educast
+    profiles: ["studio"]
+    command: ["python", "-m", "gui", "--runs-dir", "runs", "--host", "0.0.0.0", "--port", "8080"]
+    ports:
+      - "127.0.0.1:8080:8080"

@@ -1,0 +1,35 @@
+# Never bake credentials into the image; pass them with --env-file at run time.
+.env
+.env.*
+*.pem
+*.key
+
+# Local environments, generated output, caches
+.git
+.venv
+venv
+.render-env
+runs
+debug
+run_zip
+out
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+**/node_modules
+educast/runtime
+educast/browser-libs
+educast/local
+educast/assets/remotion/out
+educast/assets/remotion/public/scene-props.json
+.repro-check
+evidence
+.playwright
+*.log
+*.mp4
+*.mp3
+*.zip
+*.pptx
+
+# The GitHub Pages site and paper assets are not needed to run anything
+docs

@@ -51,33 +51,15 @@ EduCAST generates narrated educational media from a topic, learner profile, and 
 
 ### 1. Requirements
 
-Use **Python 3.10**, **Node.js 18+**, and FFmpeg. On Ubuntu/Debian, install the rendering libraries and LaTeX:
-
-```bash
-sudo apt-get update
-sudo apt-get install -y python3-venv python3-dev build-essential pkg-config \
-  ffmpeg libcairo2-dev libpango1.0-dev fonts-liberation \
-  texlive-latex-extra texlive-fonts-recommended dvisvgm
-```
-
-Clone the repository and install the pinned Python environment:
+Install [Docker](https://docs.docker.com/get-docker/) with Compose. The image bundles Python 3.10 and the pinned packages, FFmpeg, Manim, LaTeX, Node.js with the Remotion template, and Chromium, so nothing else is needed on the host.
 
 ```bash
 git clone https://github.com/DaRL-GenAI/EduCAST.git
 cd EduCAST
-python3.10 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements/lock.txt
-python -m playwright install --with-deps chromium
+docker compose build
 ```
 
-For Remotion scenes, also install its pinned Node dependencies:
-
-```bash
-(cd educast/assets/remotion && npm ci)
-```
-
-The bundled sample uses Manim and an interactive exercise; it does not require Remotion or image generation. See [SETUP.md](SETUP.md) for GUI deployment and tool overrides.
+On Linux, build with `HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose build` so files written to `runs/` belong to your user. The build ends with a check that prints `ok` for each renderer.
 
 ### 2. Configure API Keys
 
@@ -85,7 +67,7 @@ The bundled sample uses Manim and an interactive exercise; it does not require R
 cp .env.example .env
 ```
 
-Set `OPENAI_API_KEY` in `.env`, or export it in your shell. The sample uses:
+Set `OPENAI_API_KEY` in `.env`. Compose passes it to the container at run time; it is never copied into the image. The sample uses:
 
 | Task | Default model |
 | --- | --- |
@@ -100,32 +82,31 @@ The full pipeline additionally uses the image models listed in `.env.example` wh
 #### (a) Bundled Sample — One Command
 
 ```bash
-python -m educast --sample
+docker compose run --rm educast python -m educast --sample
 ```
 
 This loads [sample_request.json](educast/assets/sample_request.json) and runs **planning → code generation → rendering and narration → visual review and repair → lesson packaging**.
 
 The sample teaches **solving `x + 2 = 5`**, followed by an interactive question about `x + 1 = 4`. It enables narration, up to three reviews per scene, and up to two repairs after failed reviews. Packaging requires every scene to pass the original quality gates; the sample does not bypass review.
 
-Output directory: `runs/sample_algebra/`. Open the finished lesson with:
+Output directory: `runs/sample_algebra/` on the host. Open the finished lesson with:
 
 ```bash
-python -m educast.serve runs/sample_algebra/bundle
+docker compose run --rm -p 127.0.0.1:8765:8765 educast \
+  python -m educast.serve runs/sample_algebra/bundle --host 0.0.0.0
 ```
 
-Open the local address printed in the terminal in your browser. For a separate run directory:
-
-```bash
-python -m educast --sample --run-dir runs/algebra-new
-```
+Then visit http://localhost:8765. For a separate run directory, add `--run-dir runs/algebra-new` to the sample command.
 
 #### (b) Your Own Topic
 
 Edit [request.json](request.json), then run:
 
 ```bash
-python -m educast --request-json request.json
+docker compose run --rm educast python -m educast --request-json request.json --run-dir runs/lesson
 ```
+
+Compose mounts `request.json` from the host, so edits apply without rebuilding the image.
 
 Important request fields:
 
@@ -140,15 +121,38 @@ Important request fields:
 #### (c) Local GUI
 
 ```bash
-python -m gui.public
+docker compose up
 ```
 
-Open the local address printed in the terminal in your browser, then enter your topic and API key.
+Open http://localhost:8091, then enter your topic and API key. The local Studio, with job controls and logs, runs with `docker compose --profile studio up studio` at http://localhost:8080. More options are in [DOCKER.md](DOCKER.md).
+
+<details>
+<summary><b>Installing without Docker</b></summary>
+
+Use **Python 3.10**, **Node.js 18+**, and FFmpeg. On Ubuntu/Debian:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y python3-venv python3-dev build-essential pkg-config \
+  ffmpeg libcairo2-dev libpango1.0-dev fonts-liberation \
+  texlive-latex-extra texlive-fonts-recommended dvisvgm
+python3.10 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements/lock.txt
+python -m playwright install --with-deps chromium
+(cd educast/assets/remotion && npm ci)
+```
+
+Then run the same commands without the `docker compose run --rm educast` prefix, e.g. `python -m educast --sample` or `python -m gui.public`. See [SETUP.md](SETUP.md) for GUI deployment and tool overrides.
+
+</details>
 
 ### 4. Project Organization
 
 ```text
 EduCAST/
+├── Dockerfile             # All-in-one runtime image (see DOCKER.md)
+├── docker-compose.yml     # GUI, Studio, and one-off pipeline runs
 ├── requirements/          # Runtime dependencies and pinned Python environment
 ├── educast/
 │   ├── assets/            # Sample request, fonts, templates, and Remotion project
