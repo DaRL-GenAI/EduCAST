@@ -4,7 +4,9 @@
 
 **A Multi-Agent System for Personalized Educational Video Generation with Closed-Loop Review**
 
-Qingyue Chen*, Aarshdeep Singh Nandra*, Huaiyuan Yao, Varun Shourie, Rayan Kazi, Hua Wei
+Qingyue Chen\*, Aarshdeep Singh Nandra\*, Huaiyuan Yao\*, Varun Shourie, Rayan Kazi, Hua Wei
+
+<sub>\* Equal contribution</sub>
 
 **AAAI-27 Demonstration Program**
 
