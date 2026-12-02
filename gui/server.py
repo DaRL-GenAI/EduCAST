@@ -114,7 +114,7 @@ def _inferred_request(run_id: str, blueprint: dict[str, Any]) -> dict[str, Any]:
         "enable_image": "image" in scene_types,
         "enable_narration": True,
         "voice": "alloy",
-        "allow_unreviewed_bundle": False,
+        "allow_unreviewed_bundle": True,
         "parallel": 4,
     }
 

@@ -227,6 +227,12 @@ def stage3(
         bundle_id=cfg.request.request_id or "edubundle",
         allow_unreviewed=cfg.request.allow_unreviewed_bundle,
     )
+    warnings_path = cfg.bundle_dir / "warnings.json"
+    if warnings_path.is_file():
+        problems = json.loads(warnings_path.read_text(encoding="utf-8")).get("problems", [])
+        print("Packaged with review warnings (see bundle/warnings.json and debug/*_HITL.txt):", flush=True)
+        for problem in problems:
+            print(f"  - {problem}", flush=True)
     print(f"Bundle → {cfg.bundle_dir}", flush=True)
     print(f"Player → {cfg.bundle_dir / 'index.html'}", flush=True)
     return manifest

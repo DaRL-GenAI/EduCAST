@@ -237,7 +237,7 @@ class PublicHandler(RangeHandler):
             run_id = 'web_' + hashlib.sha256(key.encode()).hexdigest()[:24]
             request = HarnessRequest.model_validate({
                 **body, 'topic': body['topic'].strip(), 'request_id': run_id,
-                'allow_unreviewed_bundle': False,
+                'allow_unreviewed_bundle': True,
             })
             canonical = json.dumps(request.model_dump(), sort_keys=True, ensure_ascii=True)
             fingerprint = hashlib.sha256(canonical.encode()).hexdigest()

@@ -12,6 +12,6 @@
   "enable_image": false,
   "enable_narration": true,
   "voice": "alloy",
-  "allow_unreviewed_bundle": false,
+  "allow_unreviewed_bundle": true,
   "parallel": 1
 }

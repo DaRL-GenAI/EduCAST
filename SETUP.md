@@ -122,8 +122,9 @@ python -m educast.serve runs/lesson/bundle
 
 Edit `request.json` to set the topic, learner profile, learning goal and enabled
 renderers. The pipeline plans the lesson, generates scenes, reviews and repairs
-them, then packages the approved lesson. Packaging requires every scene to pass
-review; `allow_unreviewed_bundle` remains false.
+them, then packages the lesson. A scene that still fails review after its last
+repair is packaged too, and its failures are recorded in `bundle/warnings.json`;
+set `allow_unreviewed_bundle` to false to block packaging instead.
 
 Resume individual stages with the same request and run directory using
 `--stage 2-render`, `--stage 2-review`, or `--stage 3`. Use `--force` to repeat a

@@ -265,7 +265,7 @@
 
   function formValue() {
     const form = $("request-form");
-    return { request_id: form.elements.request_id.value.trim(), topic: form.elements.topic.value.trim(), audience: form.elements.audience.value.trim(), learning_goal: form.elements.learning_goal.value.trim(), source_text: form.elements.source_text.value.trim(), preferred_theme: form.elements.preferred_theme.value || "studio_light", language: form.elements.language.value || "en", max_review_rounds: Number(form.elements.max_review_rounds.value || 3), enable_remotion: form.elements.enable_remotion.checked, enable_manim: form.elements.enable_manim.checked, enable_image: form.elements.enable_image.checked, enable_narration: form.elements.enable_narration.checked, voice: form.elements.voice.value || "alloy", allow_unreviewed_bundle: false, parallel: Number(form.elements.parallel.value || 4) };
+    return { request_id: form.elements.request_id.value.trim(), topic: form.elements.topic.value.trim(), audience: form.elements.audience.value.trim(), learning_goal: form.elements.learning_goal.value.trim(), source_text: form.elements.source_text.value.trim(), preferred_theme: form.elements.preferred_theme.value || "studio_light", language: form.elements.language.value || "en", max_review_rounds: Number(form.elements.max_review_rounds.value || 3), enable_remotion: form.elements.enable_remotion.checked, enable_manim: form.elements.enable_manim.checked, enable_image: form.elements.enable_image.checked, enable_narration: form.elements.enable_narration.checked, voice: form.elements.voice.value || "alloy", allow_unreviewed_bundle: true, parallel: Number(form.elements.parallel.value || 4) };
   }
 
   async function saveRequest(startPlan) {

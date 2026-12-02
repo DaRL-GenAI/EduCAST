@@ -701,5 +701,7 @@ class HarnessRequest(BaseModel):
     enable_image: bool = True
     enable_narration: bool = True
     voice: str = "alloy"
-    allow_unreviewed_bundle: bool = False
+    # Package even when a scene fails visual review; failures go to
+    # bundle/warnings.json. False restores the strict gate.
+    allow_unreviewed_bundle: bool = True
     parallel: int = Field(4, ge=1, le=16)

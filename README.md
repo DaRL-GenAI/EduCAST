@@ -89,7 +89,7 @@ docker compose run --rm educast python -m educast --sample
 
 This loads [sample_request.json](educast/assets/sample_request.json) and runs **planning → code generation → rendering and narration → visual review and repair → lesson packaging**.
 
-The sample teaches **solving `x + 2 = 5`**, followed by an interactive question about `x + 1 = 4`. It enables narration, up to three reviews per scene, and up to two repairs after failed reviews. Packaging requires every scene to pass the original quality gates; the sample does not bypass review.
+The sample teaches **solving `x + 2 = 5`**, followed by an interactive question about `x + 1 = 4`. It enables narration, up to three reviews per scene, and up to two repairs after failed reviews. A scene that still fails review after its last repair is packaged anyway and listed in `bundle/warnings.json` (reviewer notes in `debug/*_HITL.txt`); set `"allow_unreviewed_bundle": false` to block packaging instead.
 
 Output directory: `runs/sample_algebra/` on the host. Open the finished lesson with:
 
@@ -119,6 +119,7 @@ Important request fields:
 | `enable_manim`, `enable_remotion`, `enable_image` | Available rendering agents |
 | `enable_narration`, `voice` | Spoken narration |
 | `max_review_rounds` | Maximum reviews per scene, with repairs between failed reviews |
+| `allow_unreviewed_bundle` | `true` (default): package scenes that still fail review, with warnings; `false`: block packaging |
 
 #### (c) Local GUI
 
@@ -193,7 +194,7 @@ python -m educast --sample --run-dir runs/sample_algebra --stage 2
 python -m educast --sample --run-dir runs/sample_algebra --stage 3
 ```
 
-Pinned dependencies and saved requests make the workflow repeatable. Generated content and review scores can vary across API calls; a failed quality gate is reported rather than silently packaged.
+Pinned dependencies and saved requests make the workflow repeatable. Generated content and review scores can vary across API calls; scenes that fail review are packaged with their failures listed in `bundle/warnings.json`, never silently.
 
 ---
 
