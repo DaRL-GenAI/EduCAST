@@ -221,6 +221,7 @@ def review_scene(
     visual_seconds: float | None = None,
     narration_seconds: float | None = None,
     opener: bool = False,
+    repair_history: str = "",
 ) -> SceneRepair:
     guard = guard or GuardReport()
     if scene.scene_type == SceneType.MANIM and artifact_excerpt:
@@ -366,6 +367,7 @@ FRAMES ATTACHED ({len(frames)}):
             patch = provider.vision_json(
                 f"SCENE TYPE: {scene.scene_type.value}\n"
                 f"FIXED VISUAL VERDICT:\n{repair.model_dump_json(indent=2)}\n"
+                f"{repair_history}"
                 f"PRIOR ARTIFACT:\n{artifact_excerpt.strip()}\n"
                 "Translate every blocking observation into minimal exact edits. "
                 "Group related edits to cover repeated objects and animated overrides. "
@@ -376,7 +378,7 @@ FRAMES ATTACHED ({len(frames)}):
                 "objects, rather than only changing a later swap. Preserve the lesson. "
                 "Do not regrade the video or invent additional visual findings.",
                 [str(f.path) for f in frames],
-                _PatchOut, system=SYSTEM, max_tokens=3000,
+                _PatchOut, system=SYSTEM, max_tokens=8000,
             )
             repair.ops = patch.ops
             if repair.fix_action != "change_tool":

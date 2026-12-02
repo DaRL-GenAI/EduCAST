@@ -8,6 +8,7 @@ Three idempotent passes that all persist to <run_dir>/prepared_scenes.json and
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import math
@@ -33,6 +34,7 @@ from educast.schema import (
     LessonBlueprint,
     PreparedScene,
     RenderedScene,
+    RepairOp,
     SceneBrief,
     SceneRepair,
     SceneType,
@@ -741,26 +743,54 @@ def _retry_on_guard_blockers(
         data = json.loads(before)
         from educast.reviewloop.repair_apply import apply_manim_ops
 
-        patch = provider.chat_json(
+        history = load_repair_history(cfg, scene.id)
+        prompt = (
             "Repair only these measured layout defects with exact local edits:\n"
             + "\n".join(lines)
             + "\nKeep implicated labels and leaders clear of moving objects throughout "
             "their motion. Preserve all other geometry, fills, animation timing, "
-            "and earlier repairs. Do not rewrite the scene.\nPRIOR ARTIFACT:\n"
-            + data["construct_body"],
-            reviewer._PatchOut,
-            system="Return minimal construct_body replacement operations, at most five.",
-            max_tokens=3000,
+            "and earlier repairs. Do not rewrite the scene. Each `before` must be "
+            "copied verbatim from the artifact, be non-empty, and occur exactly once: "
+            "include neighbouring lines when a statement repeats."
+            + _history_block(history)
+            + "\nPRIOR ARTIFACT:\n" + data["construct_body"]
         )
+        system = "Return minimal construct_body replacement operations, at most five."
+        patch = provider.chat_json(prompt, reviewer._PatchOut, system=system, max_tokens=8000)
+        applied_ops = list(patch.ops)
         fixed = apply_manim_ops(data["construct_body"], patch.ops)
-        if not fixed.ok or not fixed.applied:
+        if fixed.failed:
+            # One more try with the reasons, so an ambiguous or empty `before`
+            # does not throw away the whole retry. Ops that did apply are kept.
+            body_now = fixed.artifact if fixed.applied and isinstance(fixed.artifact, str) else data["construct_body"]
+            rejected = [op for op in patch.ops if not op.before or body_now.count(op.before) != 1]
+            applied_ops = [op for op in patch.ops if op not in rejected]
+            followup = provider.chat_json(
+                prompt.replace(data["construct_body"], body_now)
+                + "\nSOME OF YOUR OPS WERE REJECTED: " + "; ".join(fixed.failed)
+                + "\n(before-count=N means the text occurs N times; empty-before means "
+                "`before` was blank.) Re-issue only the rejected edits against the "
+                "artifact above.\nREJECTED OPS:\n"
+                + "\n".join(f"- {op.model_dump_json()}" for op in rejected),
+                reviewer._PatchOut, system=system, max_tokens=8000,
+            )
+            second = apply_manim_ops(body_now, followup.ops)
+            if second.applied and isinstance(second.artifact, str):
+                applied_ops += list(followup.ops)
+                fixed = dataclasses.replace(
+                    second, applied=[*fixed.applied, *second.applied], failed=second.failed,
+                )
+        if not fixed.applied or not isinstance(fixed.artifact, str):
             raise ValueError(f"Guard repair did not yield a valid local patch: {fixed.failed}")
+        if fixed.failed:
+            _log(scene.id, f"guard repair applied {len(fixed.applied)} op(s); skipped {fixed.failed}")
         data["construct_body"] = fixed.artifact
         spec_path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
         prepared.debug["guard_retry"] = lines
         retried = _render_one(cfg, blueprint, scene, prepared, provider)
         if _guard_defect_score(retried.guard) < _guard_defect_score(result.guard):
             retried.debug["guard_retry"] = lines
+            append_repair_history(cfg, scene.id, "layout-guard retry", applied_ops)
             _drop_kept_artifacts(kept)
             return retried
         # Keeping the first render means keeping the first *body*: leaving the
@@ -1135,6 +1165,7 @@ def _review_one(
             visual_seconds=result.visual_seconds, narration_seconds=result.narration_seconds,
             opener=(scene.scene_type == SceneType.REMOTION and bool(blueprint.scenes)
                     and scene.id == blueprint.scenes[0].id),
+            repair_history=_history_block(load_repair_history(cfg, scene.id)),
         )
         if not repair.review_error:
             break
@@ -1228,6 +1259,91 @@ def _style_for(cfg: Config):
 
 
 # --------------------------------------------------------------------------- one-machine loop
+
+# --- Repair memory -----------------------------------------------------------
+# Each review round used to see only the current artifact, so one round could
+# undo the previous one (labels moved off tiles, then straight back on). The
+# history below is shown to every later patch writer.
+
+def _repair_history_path(cfg: Config, scene_id: str) -> Path:
+    return cfg.run_dir / "debug" / f"{scene_id}_repair_history.json"
+
+
+def load_repair_history(cfg: Config, scene_id: str) -> list[dict]:
+    path = _repair_history_path(cfg, scene_id)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return data if isinstance(data, list) else []
+
+
+def append_repair_history(cfg: Config, scene_id: str, source: str, ops: list) -> None:
+    changes = []
+    for op in ops:
+        rationale = (getattr(op, "rationale", "") or "").strip()
+        after = (getattr(op, "after", "") or "").strip()
+        if rationale or after:
+            changes.append({"rationale": rationale[:300], "after": after[:300]})
+    if not changes:
+        return
+    history = load_repair_history(cfg, scene_id)
+    history.append({"step": len(history) + 1, "source": source, "changes": changes})
+    path = _repair_history_path(cfg, scene_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(history, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def _history_block(history: list[dict]) -> str:
+    if not history:
+        return ""
+    lines = []
+    for entry in history[-6:]:
+        for change in entry.get("changes", []):
+            text = change.get("rationale") or change.get("after", "")
+            lines.append(f"  - step {entry.get('step')} ({entry.get('source')}): {text}")
+    return (
+        "\nEARLIER REPAIRS ALREADY APPLIED TO THIS SCENE (oldest first). Build on them; "
+        "do not revert one to an earlier design. If an approach did not clear a defect, "
+        "change the geometry that causes it rather than toggling back:\n"
+        + "\n".join(lines) + "\n"
+    )
+
+
+# --- Escalation ----------------------------------------------------------------
+# A layout defect that survives a patch round is usually structural (an object
+# placed on a surface's centre line, a drawing too wide for its callouts).
+# Further nudges do not fix those, so the next round regenerates the scene.
+
+_ESCALATE_KINDS = frozenset({"text_overlap", "text_out_of_frame", "text_occluded"})
+
+
+def _defect_signatures(guard: GuardReport) -> set[str]:
+    sigs = set()
+    for finding in guard.findings:
+        if finding.kind not in _ESCALATE_KINDS or finding.severity not in {"blocker", "major"}:
+            continue
+        quoted = re.findall(r"'([^']{1,40})'", finding.message)
+        shapes = sorted(set(re.findall(r"\b[A-Z][a-z]+(?:[A-Z][a-z]+)+\b|\b(?:Line|Square|Arrow|Circle|Text|Brace)\b",
+                                       finding.message)))
+        sigs.add(f"{finding.kind}|{quoted[0] if quoted else ''}|{','.join(shapes)}")
+    return sigs
+
+
+def _escalate_persistent(repair: SceneRepair, persistent: set[str]) -> None:
+    detail = "; ".join(sorted(persistent))[:600]
+    repair.fix_action = "re_render"
+    repair.ops = []
+    repair.fallback_instructions = (
+        "ESCALATED: these layout defects survived a local patch round unchanged "
+        f"({detail}). Patching has not worked, so restructure: rebuild the geometry and "
+        "placement of the implicated objects (rest items ON surfaces with next_to(..., UP, "
+        "buff=0), keep supports clear of items, shrink the drawing to leave room for "
+        "callouts) while keeping the lesson content and animation plan."
+        + ("\n" + repair.fallback_instructions if repair.fallback_instructions else "")
+    )
+
+
 def run_repair_loop(cfg: Config, provider: Provider, blueprint: LessonBlueprint) -> list[RenderedScene]:
     """prepare → render → review, re-doing only failed scenes, up to max_review_rounds reviews."""
     prepared: list[PreparedScene] = []
@@ -1272,6 +1388,7 @@ def run_repair_loop(cfg: Config, provider: Provider, blueprint: LessonBlueprint)
             return rendered
         start_round = min(rounds - 1, max(attempts.get(t, 0) for t in targets) + (1 if repairs else 0))
         print(f"  Stage 2 resume: re-doing {sorted(targets)}", flush=True)
+    last_defects: dict[str, set[str]] = {}
     for rnd in range(start_round, rounds):
         print(f"  Stage 2 round {rnd + 1}/{rounds}: {sorted(targets)}", flush=True)
         prepared = prepare_all(
@@ -1293,6 +1410,25 @@ def run_repair_loop(cfg: Config, provider: Provider, blueprint: LessonBlueprint)
         repairs = repair_router.repairs_from_rendered(
             [item for item in rendered if item.scene_id in targets], include_review_errors=False
         )
+        for item in rendered:
+            if item.scene_id not in targets or item.scene_type != SceneType.MANIM:
+                continue
+            sigs = _defect_signatures(item.guard)
+            persistent = sigs & last_defects.get(item.scene_id, set())
+            last_defects[item.scene_id] = sigs
+            repair = repairs.get(item.scene_id)
+            if repair is None:
+                continue
+            if persistent:
+                _log(item.scene_id, f"{len(persistent)} layout defect(s) survived a patch; regenerating")
+                _escalate_persistent(repair, persistent)
+                append_repair_history(cfg, item.scene_id, f"review round {rnd + 1}", [RepairOp(
+                    target="construct_body",
+                    rationale="scene regenerated with a restructured layout; earlier steps "
+                              "describe the previous layout",
+                )])
+            elif repair.ops:
+                append_repair_history(cfg, item.scene_id, f"review round {rnd + 1}", list(repair.ops))
         _apply_tool_changes(cfg, blueprint, repairs)
     for item in rendered:
         if item.review_error:

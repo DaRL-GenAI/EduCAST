@@ -218,6 +218,7 @@ def _prepare_manim(
                 prior_body=prior_body if repair else "",
                 repair_ops=repair.ops if repair else None,
                 narration_seconds=narration_seconds,
+                restructure=bool(repair and repair.fallback_instructions.startswith("ESCALATED")),
             )
             body = spec.construct_body
             class_name = spec.scene_class_name

@@ -133,6 +133,15 @@ LAYOUT RULES (violations are detected automatically and fail the scene):
   .next_to(shape, UP/DOWN/LEFT/RIGHT, buff=0.3) so it lands in clear space, never
   inside a filled polygon, across a brace, or on a beam. Dimension braces go
   BELOW the object they measure, offset from its edge, not on its centre line.
+- Things that REST ON a surface (blocks on a pan or table, weights on a shelf,
+  objects on the ground) sit on top of it: arrange them as a row, then
+  row.next_to(surface, UP, buff=0). Never move_to(surface.get_center()): the
+  surface's outline then cuts through every item and its label. Keep supports
+  (strings, hangers, rods, axles) clear of items and labels: attach them at the
+  surface's ends, or leave a gap in the item row where the support meets it.
+- Leave room for callouts. Build the main drawing at most about 60% of the stage
+  width so annotations fit beside it; scale the drawing down rather than letting
+  a callout or tag spill past the frame edge.
 - If you rotate part of a diagram, rotate its labels with it or place them after
   the rotation. Labels positioned with .next_to() before a rotate() stay behind
   and end up crossing the shape they belonged to.
@@ -825,6 +834,15 @@ class _EduGuardScene(Scene):
                 return
             if isinstance(m, _FollowingAnnotation):
                 m[0]._edu_label_ref = _weakref.ref(m[1])
+            # A label added after a shape in the same group is drawn on top of
+            # it (a tile or card with its own caption). Its fill is a backdrop,
+            # not an occluder; only its outline crossing the label still counts.
+            later_texts = set()
+            for sm in reversed(m.submobjects):
+                if isinstance(sm, _TEXT_TYPES):
+                    later_texts.add(id(sm))
+                elif later_texts:
+                    sm._edu_labels_above = frozenset(later_texts)
             try:
                 drawn = len(m.points) > 1
             except Exception:
@@ -869,7 +887,7 @@ class _EduGuardScene(Scene):
             hi = np.minimum(hi, np.where(parallel, 1, np.maximum(a, b)))
         return bool(np.any(valid & (lo <= hi)))
 
-    def _shape_crosses_box(self, shape, left, right, bottom, top, clearance=0.015):
+    def _shape_crosses_box(self, shape, left, right, bottom, top, clearance=0.015, backdrop=False):
         """Test ink, not a curve's bounding rectangle or its Bezier control polygon.
 
         Subpaths stay separate, so invisible bridges across dashed lines are not
@@ -913,7 +931,7 @@ class _EduGuardScene(Scene):
         segments = cache[key]
         if self._segments_cross_box(segments, left, right, bottom, top):
             return True
-        if fill and len(segments):
+        if fill and len(segments) and not backdrop:
             # Nonzero winding fill at the label centre; an edge entering the
             # label was already caught above, including small filled objects.
             x, y = (left + right) / 2, (bottom + top) / 2
@@ -1081,7 +1099,8 @@ class _EduGuardScene(Scene):
                         continue
                     sl, sr = s.get_left()[0], s.get_right()[0]
                     sb, su = s.get_bottom()[1], s.get_top()[1]
-                    if self._shape_crosses_box(s, tl, tr, tb, tu):
+                    backdrop = id(m) in getattr(s, '_edu_labels_above', ())
+                    if self._shape_crosses_box(s, tl, tr, tb, tu, backdrop=backdrop):
                         name = _label_of(m)
                         shape = type(s).__name__
                         self._add("text_occluded", "blocker",
@@ -1674,6 +1693,7 @@ def generate_construct(
     repair_ops: list | None = None,
     narration_seconds: float | None = None,
     guard_lines: list[str] | None = None,
+    restructure: bool = False,
 ) -> _ManimBody:
     target = narration_seconds or brief.target_seconds or 12
     tex_note = (
@@ -1713,7 +1733,14 @@ STYLE TOKENS (already injected as globals):
   SAFE_W≈{max(1.0, 14.22 - 2 * style.layout.padding_px / style.layout.width * 14.22):.1f} units,
   SAFE_H≈{max(1.0, 8.0 - 2 * style.layout.padding_px / style.layout.height * 8.0):.1f} units
 """
-    if prior_body.strip():
+    if prior_body.strip() and restructure:
+        prompt += (
+            "\nPRIOR CONSTRUCT BODY (its layout kept failing the guard after local patches. "
+            "Keep its lesson content, lecture lines and animation steps, but rebuild the "
+            "geometry and placement of the objects named in the feedback from scratch):\n"
+            f"{prior_body.strip()}\n"
+        )
+    elif prior_body.strip():
         prompt += (
             "\nPRIOR CONSTRUCT BODY (edit minimally; keep the parts that worked):\n"
             f"{prior_body.strip()}\n"
